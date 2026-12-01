@@ -40,10 +40,18 @@ public class TablaHashEncadenada {
     }
 
     public String buscar(String clave) {
-        // TODO 2: Calcular indice = calcularIndice(clave).
-        // Recorrer NodoHash actual = tabla[indice] con while (actual != null).
-        // Si actual.clave.equals(clave), retornar actual.valor. Si termina el ciclo, retornar null.
-        // Referencia: Diapositiva 16 (Metodo buscar en la cadena).
+        int indice = calcularIndice(clave);
+
+        // Recorrer solo la cadena de la cubeta correspondiente
+        NodoHash actual = tabla[indice];
+        while (actual != null) {
+            if (actual.clave.equals(clave)) {
+                return actual.valor;
+            }
+            actual = actual.siguiente;
+        }
+
+        // La clave no existe en la tabla
         return null;
     }
 
