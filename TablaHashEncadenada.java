@@ -20,11 +20,23 @@ public class TablaHashEncadenada {
     }
 
     public void insertar(String clave, String valor) {
-        // TODO 1: Calcular indice = calcularIndice(clave).
-        // Recorrer la lista en tabla[indice]: si clave ya existe, actualizar su valor y retornar.
-        // Si no existe, crear new NodoHash(clave, valor), enlazar nuevo.siguiente = tabla[indice],
-        // actualizar tabla[indice] = nuevo e incrementar cantidadElementos.
-        // Referencia: Diapositiva 15 (Metodo insertar con Encadenamiento Separado).
+        int indice = calcularIndice(clave);
+
+        // Si la clave ya existe en la cadena, solo se actualiza su valor
+        NodoHash actual = tabla[indice];
+        while (actual != null) {
+            if (actual.clave.equals(clave)) {
+                actual.valor = valor;
+                return;
+            }
+            actual = actual.siguiente;
+        }
+
+        // Si no existe, se inserta al inicio de la cadena: O(1)
+        NodoHash nuevo = new NodoHash(clave, valor);
+        nuevo.siguiente = tabla[indice];
+        tabla[indice] = nuevo;
+        cantidadElementos++;
     }
 
     public String buscar(String clave) {
