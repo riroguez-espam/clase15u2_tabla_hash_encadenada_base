@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EDA • Sesión 15: Tablas Hash (Parte II) — Factor de Carga y Resolución de Colisiones</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Fira+Code:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #020617;
+      color: #f8fafc;
+      margin: 0;
+      overflow: hidden;
+    }
+    .font-mono { font-family: 'Fira Code', monospace; }
+    .slide {
+      display: none;
+      height: calc(100vh - 116px);
+      overflow-y: auto;
+      padding: 20px 32px;
+      animation: fadeIn 0.25s ease-out;
+    }
+    .slide.active { display: flex; flex-direction: column; justify-content: safe center; }
+    .slide > * { flex-shrink: 0; }
+    .slide-shell {
+      width: 100%;
+      max-width: 1440px;
+      margin: 0 auto;
+      min-height: calc(100vh - 156px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 20px;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    pre {
+      font-family: 'Fira Code', monospace;
+      font-size: 1.02rem;
+      line-height: 1.52;
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .glass-card {
+      background: linear-gradient(145deg, rgba(15, 23, 42, 0.94), rgba(15, 23, 42, 0.78));
+      border: 1px solid rgba(51, 65, 85, 0.85);
+      border-radius: 18px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+    }
+    .code-box {
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+      padding: 18px 20px;
+    }
+    .kw { color: #38bdf8; font-weight: 600; }
+    .tp { color: #34d399; font-weight: 600; }
+    .st { color: #fbbf24; }
+    .cm { color: #64748b; font-style: italic; }
+    .nu { color: #f472b6; font-weight: 600; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 99px; }
+  </style>
+</head>
+<body class="h-screen flex flex-col select-none">
+
+  <!-- HEADER -->
+  <header class="h-[58px] bg-slate-950/95 border-b border-slate-800 px-6 flex items-center justify-between shrink-0 z-30">
+    <div class="flex items-center gap-3">
+      <span class="px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 text-xs font-extrabold tracking-wide">
+        ESPAM MFL • EDA (CDS-0202)
+      </span>
+      <span class="text-sm font-semibold text-slate-300 hidden md:inline">
+        Unidad 2 • Sesión 15 (01/12/2026): Tablas Hash (Parte II) — Factor de Carga, Separate Chaining y Linear Probing
+      </span>
+    </div>
+    <div class="flex items-center gap-4">
+      <div class="w-36 sm:w-52 h-2 bg-slate-800 rounded-full overflow-hidden">
+        <div id="progress-bar" class="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-300" style="width: 4.1%;"></div>
+      </div>
+      <span id="slide-counter" class="font-mono text-sm font-bold text-cyan-300 bg-slate-900 px-3 py-1 rounded-lg border border-slate-800">01 / 24</span>
+      <button onclick="toggleFullScreen()" title="Pantalla completa" class="p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white transition text-xs font-bold">
+        ⛶
+      </button>
+    </div>
+  </header>
+
+  <main class="flex-1 relative overflow-hidden">
+
+    <!-- SLIDE 1: PORTADA -->
+    <section class="slide active">
+      <div class="slide-shell items-center text-center">
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-sm font-extrabold uppercase tracking-wider">
+          Semana 8 • Unidad 2: Estructuras No Lineales • Sesión 15
+        </div>
+        <h1 class="text-5xl sm:text-6xl font-black tracking-tight text-white leading-tight max-w-5xl">
+          Tablas Hash <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">(Parte II): Colisiones y Factor de Carga</span>
+        </h1>
+        <p class="text-xl sm:text-2xl text-slate-300 max-w-4xl leading-relaxed">
+          Factor de carga (<code>λ = n / m</code>), resolución de colisiones con <strong>Encadenamiento Separado</strong> (<em>Separate Chaining</em>) y <strong>Direccionamiento Abierto</strong> (<em>Linear Probing</em>).
+        </p>
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 w-full max-w-5xl mt-4 text-left">
+          <div class="glass-card p-5">
+            <div class="text-xs font-bold uppercase text-cyan-400">Docente</div>
+            <div class="text-base font-bold text-white mt-1">Ing. Luiggi Alexander Jalca Saltos</div>
+          </div>
+          <div class="glass-card p-5">
+            <div class="text-xs font-bold uppercase text-emerald-400">Fecha y Horario</div>
+            <div class="text-base font-bold text-white mt-1">Martes 01/12/2026<br><span class="text-slate-400 text-sm">17:00 – 20:00 (3 Horas)</span></div>
+          </div>
+          <div class="glass-card p-5">
+            <div class="text-xs font-bold uppercase text-amber-400">Metodología / Técnica</div>
+            <div class="text-base font-bold text-white mt-1">Clases Magistrales • Presentaciones del Profesor</div>
+          </div>
+          <div class="glass-card p-5">
+            <div class="text-xs font-bold uppercase text-violet-400">Meta de la Sesión</div>
+            <div class="text-base font-bold text-white mt-1">Programar <code>TablaHashEncadenada</code> sin perder datos</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: AGENDA DE 3 HORAS -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-cyan-400">Hoja de Ruta • 3 Horas Sincrónicas (17:00 – 20:00)</span>
+          <h2 class="text-4xl font-black text-white mt-1">Plan Magistral y Práctico — Sesión 15</h2>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="glass-card p-6 border-t-4 border-cyan-400 space-y-2.5">
+            <span class="text-xs font-mono font-bold px-2.5 py-1 rounded bg-cyan-500/15 text-cyan-300">BLOQUE 1 • 17:00 – 18:15 (AD)</span>
+            <h3 class="text-2xl font-extrabold text-white">Colisiones, Factor de Carga y Simuladores</h3>
+            <ul class="text-base text-slate-300 space-y-1.5">
+              <li>• Factor de carga <code>λ = n / m</code> y umbral <code>0.75</code>.</li>
+              <li>• Separate Chaining vs Linear Probing.</li>
+              <li>• 3 simuladores interactivos en vivo + <em>rehashing</em>.</li>
+              <li>• Demo magistral: <code>TablaHashLineal.java</code>.</li>
+            </ul>
+          </div>
+          <div class="glass-card p-6 border-t-4 border-emerald-400 space-y-2.5">
+            <span class="text-xs font-mono font-bold px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-300">BLOQUE 2 • 18:15 – 19:35 (AP + TA)</span>
+            <h3 class="text-2xl font-extrabold text-white">Tabla Hash con Listas Enlazadas + Comparativa</h3>
+            <ul class="text-base text-slate-300 space-y-1.5">
+              <li>• Código explicado paso a paso (1:1 con los <code>TODO</code>).</li>
+              <li>• Completar <code>TablaHashEncadenada.java</code> y <code>Main.java</code>.</li>
+              <li>• Desarrollar comparativa Chaining vs Linear Probing.</li>
+              <li>• Verificación con la solución docente.</li>
+            </ul>
+          </div>
+          <div class="glass-card p-6 border-t-4 border-amber-400 space-y-2.5">
+            <span class="text-xs font-mono font-bold px-2.5 py-1 rounded bg-amber-500/15 text-amber-300">BLOQUE 3 • 19:35 – 20:00 (CIERRE)</span>
+            <h3 class="text-2xl font-extrabold text-white">Evaluación Formativa (15 Preguntas)</h3>
+            <ul class="text-base text-slate-300 space-y-1.5">
+              <li>• Test interactivo de 15 preguntas equilibradas.</li>
+              <li>• Revisión de Matriz de Calificación Moodle.</li>
+              <li>• Preparación para el cierre de Unidad 2.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="glass-card p-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs sm:text-sm bg-slate-900/90">
+          <div><strong class="text-cyan-400">Carga SGA (5.0h):</strong> 2.0h AD + 1.0h TA (Comparativa) + 2.0h AP (Tabla Hash con listas enlazadas)</div>
+          <div><strong class="text-emerald-400">Herramientas y Recursos:</strong> Moodle ESPAM, Teams, VS Code / IntelliJ IDEA, JDK 17 • Presentaciones, Material de apoyo y Guía práctica</div>
+          <div><strong class="text-amber-400">Escenarios SGA:</strong> AULA VIRTUAL / PLATAFORMA LMS • ENTORNOS VIRTUALES DE COLABORACIÓN Y VIDEOCONFERENCIA</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: POR QUÉ SON INEVITABLES LAS COLISIONES -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-rose-400">Análisis de Colisiones (AD) • Principio del Palomar</span>
+          <h2 class="text-4xl font-black text-white mt-1">¿Por Qué las Colisiones Son Inevitables?</h2>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center">
+          <div class="glass-card p-6 space-y-4">
+            <p class="text-lg text-slate-200 leading-relaxed">
+              Aunque tengamos una excelente función hash, el conjunto de claves posibles (millones de textos o cédulas) es mucho mayor que el número de cubetas del arreglo (<code>m</code>). Por el <strong class="text-amber-300">Principio del Palomar</strong>, tarde o temprano dos claves distintas caerán en el mismo índice.
+            </p>
+            <div class="p-4 rounded-xl bg-rose-950/35 border border-rose-600/60 font-mono text-base space-y-1">
+              <div class="text-cyan-300">capacidad m = 5</div>
+              <div>h("A1") = (65 + 49) % 5 = 114 % 5 = <strong class="text-rose-400">4</strong></div>
+              <div>h("B0") = (66 + 48) % 5 = 114 % 5 = <strong class="text-rose-400">4</strong></div>
+              <div>h("E2") = (69 + 50) % 5 = 119 % 5 = <strong class="text-rose-400">4</strong></div>
+            </div>
+          </div>
+          <div class="glass-card p-6 space-y-4">
+            <h3 class="text-2xl font-extrabold text-emerald-300">Las 2 Grandes Familias de Solución</h3>
+            <div class="p-4 rounded-xl bg-slate-950 border border-cyan-700/60">
+              <div class="text-cyan-300 font-extrabold text-lg">1. Encadenamiento Separado (Separate Chaining)</div>
+              <p class="text-base text-slate-300 mt-1">Cada cubeta almacena una <strong>Lista Enlazada</strong> donde conviven todos los pares que comparten índice.</p>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-950 border border-amber-700/60">
+              <div class="text-amber-300 font-extrabold text-lg">2. Direccionamiento Abierto (Linear Probing)</div>
+              <p class="text-base text-slate-300 mt-1">Si la cubeta está ocupada, busca la <strong>siguiente casilla libre</strong> dentro del mismo arreglo: <code>(indice + paso) % m</code>.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: FACTOR DE CARGA Y REHASHING -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-cyan-400">Métrica Fundamental (AD) • Factor de Carga</span>
+          <h2 class="text-4xl font-black text-white mt-1">Factor de Carga (<code>λ = n / m</code>) y Redimensión (<em>Rehashing</em>)</h2>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-5 glass-card p-6 flex flex-col justify-center space-y-4 text-center">
+            <div class="text-sm font-bold uppercase text-slate-400">Fórmula del Factor de Carga</div>
+            <div class="p-5 rounded-2xl bg-slate-950 border border-cyan-500/60 font-mono text-4xl font-black text-emerald-300">
+              λ = n / m
+            </div>
+            <div class="text-base text-slate-300">
+              <strong>n</strong> = cantidad de elementos almacenados<br>
+              <strong>m</strong> = capacidad total de cubetas del arreglo
+            </div>
+            <div class="p-3.5 rounded-xl bg-amber-950/35 border border-amber-600/60 text-sm text-amber-200 font-bold">
+              Umbral estándar en Java <code>HashMap</code>: λ = 0.75
+            </div>
+          </div>
+          <div class="lg:col-span-7 glass-card p-6 space-y-4">
+            <h3 class="text-2xl font-extrabold text-cyan-300">¿Qué sucede al crecer <code>λ</code>?</h3>
+            <ul class="space-y-2.5 text-base text-slate-200">
+              <li>• <strong class="text-emerald-300">λ &lt; 0.75 (Saludable):</strong> pocas colisiones, cadenas muy cortas y acceso promedio <code>O(1)</code>.</li>
+              <li>• <strong class="text-amber-300">λ ≥ 0.75 (Alerta):</strong> aumentan las colisiones; conviene aplicar <strong>Rehashing</strong>.</li>
+              <li>• <strong class="text-rose-300">¿Qué hace el Rehashing?</strong> Crea un arreglo del <strong>doble de tamaño</strong> y vuelve a calcular <code>h(clave) % nuevaCapacidad</code> para reubicar cada par existente.</li>
+            </ul>
+            <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 font-mono text-sm text-slate-300">
+              Ejemplo: n = 6, m = 8 → λ = 6 / 8 = <strong class="text-amber-300">0.75</strong> → Rehashing a m = 16 → λ baja a <strong class="text-emerald-300">0.38</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: 3 EJEMPLOS DE LA VIDA REAL -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-emerald-400">Analogías Intuitivas • 3 Ejemplos de la Vida Real</span>
+          <h2 class="text-4xl font-black text-white mt-1">Resolución de Colisiones en la Vida Cotidiana</h2>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="glass-card p-6 border-t-4 border-cyan-400 space-y-3">
+            <div class="text-4xl">🏥</div>
+            <span class="text-xs font-mono font-bold text-cyan-300 uppercase">Separate Chaining</span>
+            <h3 class="text-2xl font-extrabold text-white">1. Turnos por Hora en Consultorio</h3>
+            <p class="text-base text-slate-300">Si tres pacientes tienen cita a las 09:00, el consultorio los coloca en una pequeña <strong>lista de espera</strong> asociada a la franja 09:00 sin descartar a nadie.</p>
+          </div>
+          <div class="glass-card p-6 border-t-4 border-amber-400 space-y-3">
+            <div class="text-4xl">🚗</div>
+            <span class="text-xs font-mono font-bold text-amber-300 uppercase">Linear Probing</span>
+            <h3 class="text-2xl font-extrabold text-white">2. Estacionamiento Numerado</h3>
+            <p class="text-base text-slate-300">Si tu puesto preferido #4 está ocupado, avanzas al #5, luego al #6... hasta encontrar el primer espacio libre disponible.</p>
+          </div>
+          <div class="glass-card p-6 border-t-4 border-emerald-400 space-y-3">
+            <div class="text-4xl">📬</div>
+            <span class="text-xs font-mono font-bold text-emerald-300 uppercase">Factor de Carga / Rehashing</span>
+            <h3 class="text-2xl font-extrabold text-white">3. Casilleros de un Edificio</h3>
+            <p class="text-base text-slate-300">Cuando el 75% de los casilleros está saturado y varias cartas se acumulan en la misma ranura, la administración instala un módulo nuevo más amplio y redistribuye.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: 3 EJEMPLOS EN SISTEMAS DE SOFTWARE -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-cyan-400">Sistemas Reales • 3 Ejemplos en Ingeniería</span>
+          <h2 class="text-4xl font-black text-white mt-1">¿Cómo Resuelven Colisiones los Lenguajes Modernos?</h2>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="glass-card p-6 border-l-4 border-cyan-400 space-y-3">
+            <span class="inline-block px-3 py-1 rounded bg-cyan-500/15 text-cyan-300 text-xs font-extrabold uppercase">Java • Separate Chaining</span>
+            <h3 class="text-2xl font-extrabold text-white"><code>java.util.HashMap</code></h3>
+            <p class="text-base text-slate-300">Usa encadenamiento por cubeta con factor de carga por defecto <code>0.75</code> y convierte listas largas en árboles balanceados si superan 8 nodos.</p>
+          </div>
+          <div class="glass-card p-6 border-l-4 border-amber-400 space-y-3">
+            <span class="inline-block px-3 py-1 rounded bg-amber-500/15 text-amber-300 text-xs font-extrabold uppercase">Python • Open Addressing</span>
+            <h3 class="text-2xl font-extrabold text-white">Diccionarios <code>dict</code></h3>
+            <p class="text-base text-slate-300">Usa direccionamiento abierto con sondeo compacto y redimensiona alrededor de <code>λ ≈ 0.66</code> para mantener consultas veloces.</p>
+          </div>
+          <div class="glass-card p-6 border-l-4 border-emerald-400 space-y-3">
+            <span class="inline-block px-3 py-1 rounded bg-emerald-500/15 text-emerald-300 text-xs font-extrabold uppercase">Redes • Cachés DNS</span>
+            <h3 class="text-2xl font-extrabold text-white">Resolución de Dominios</h3>
+            <p class="text-base text-slate-300">Mapea nombres de dominio a direcciones IP usando tablas hash encadenadas con rehashing dinámico para soportar millones de consultas por segundo.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: MÉTODO 1 — ENCADENAMIENTO SEPARADO -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-cyan-400">Método 1 (AD) • Separate Chaining</span>
+          <h2 class="text-4xl font-black text-white mt-1">Encadenamiento Separado con Listas Enlazadas</h2>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center">
+          <div class="glass-card p-6 space-y-4">
+            <p class="text-lg text-slate-200 leading-relaxed">
+              Cada casilla del arreglo <code>NodoHash[] tabla</code> apunta a la <strong>cabeza de una lista enlazada</strong>. Cuando dos claves generan el mismo índice, simplemente se encadenan sin sobrescribirse.
+            </p>
+            <ul class="space-y-2 text-base text-slate-300">
+              <li>• <strong class="text-emerald-300">Ventaja 1:</strong> Jamás se llena rígidamente (<code>λ</code> puede superar <code>1.0</code>).</li>
+              <li>• <strong class="text-emerald-300">Ventaja 2:</strong> <code>eliminar(clave)</code> es directo reconectando enlaces de lista.</li>
+              <li>• <strong class="text-amber-300">Peor caso:</strong> Si todas caen en 1 cubeta, buscar se degrada a <code>O(n)</code>.</li>
+            </ul>
+          </div>
+          <div class="glass-card p-5">
+            <svg viewBox="0 0 600 280" class="w-full h-auto">
+              <text x="58" y="24" text-anchor="middle" fill="#94a3b8" font-size="12" font-weight="800">CUBETA</text>
+              <text x="340" y="24" text-anchor="middle" fill="#94a3b8" font-size="12" font-weight="800">LISTAS ENLAZADAS (NodoHash)</text>
+              <!-- [0] -->
+              <rect x="20" y="38" width="76" height="38" rx="6" fill="#0f172a" stroke="#334155"/>
+              <text x="58" y="62" text-anchor="middle" fill="#64748b" font-size="14" font-family="Fira Code">[0]</text>
+              <text x="124" y="62" fill="#475569" font-size="13" font-family="Fira Code">null</text>
+              <!-- [1] C1 y D0 -->
+              <rect x="20" y="86" width="76" height="38" rx="6" fill="#064e3b" stroke="#34d399" stroke-width="2"/>
+              <text x="58" y="110" text-anchor="middle" fill="#34d399" font-size="14" font-weight="800" font-family="Fira Code">[1]</text>
+              <line x1="96" y1="105" x2="128" y2="105" stroke="#34d399" stroke-width="2"/>
+              <rect x="130" y="86" width="140" height="38" rx="8" fill="#0f172a" stroke="#34d399" stroke-width="2"/>
+              <text x="200" y="110" text-anchor="middle" fill="#ffffff" font-size="13" font-family="Fira Code">D0: Diego</text>
+              <line x1="270" y1="105" x2="306" y2="105" stroke="#34d399" stroke-width="2"/>
+              <rect x="308" y="86" width="140" height="38" rx="8" fill="#0f172a" stroke="#34d399" stroke-width="2"/>
+              <text x="378" y="110" text-anchor="middle" fill="#ffffff" font-size="13" font-family="Fira Code">C1: Carla</text>
+              <text x="462" y="110" fill="#64748b" font-size="13" font-family="Fira Code">→ null</text>
+              <!-- [2] -->
+              <rect x="20" y="134" width="76" height="38" rx="6" fill="#0f172a" stroke="#334155"/>
+              <text x="58" y="158" text-anchor="middle" fill="#64748b" font-size="14" font-family="Fira Code">[2]</text>
+              <text x="124" y="158" fill="#475569" font-size="13" font-family="Fira Code">null</text>
+              <!-- [3] -->
+              <rect x="20" y="182" width="76" height="38" rx="6" fill="#0f172a" stroke="#334155"/>
+              <text x="58" y="206" text-anchor="middle" fill="#64748b" font-size="14" font-family="Fira Code">[3]</text>
+              <text x="124" y="206" fill="#475569" font-size="13" font-family="Fira Code">null</text>
+              <!-- [4] E2 -> B0 -> A1 -->
+              <rect x="20" y="230" width="76" height="38" rx="6" fill="#164e63" stroke="#22d3ee" stroke-width="2"/>
+              <text x="58" y="254" text-anchor="middle" fill="#67e8f9" font-size="14" font-weight="800" font-family="Fira Code">[4]</text>
+              <line x1="96" y1="249" x2="128" y2="249" stroke="#22d3ee" stroke-width="2"/>
+              <rect x="130" y="230" width="126" height="38" rx="8" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
+              <text x="193" y="254" text-anchor="middle" fill="#ffffff" font-size="13" font-family="Fira Code">E2: Elena</text>
+              <line x1="256" y1="249" x2="286" y2="249" stroke="#22d3ee" stroke-width="2"/>
+              <rect x="288" y="230" width="126" height="38" rx="8" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
+              <text x="351" y="254" text-anchor="middle" fill="#ffffff" font-size="13" font-family="Fira Code">B0: Bruno</text>
+              <line x1="414" y1="249" x2="444" y2="249" stroke="#22d3ee" stroke-width="2"/>
+              <rect x="446" y="230" width="126" height="38" rx="8" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
+              <text x="509" y="254" text-anchor="middle" fill="#ffffff" font-size="13" font-family="Fira Code">A1: Ana</text>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: SIMULADOR 1 — SEPARATE CHAINING -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span class="text-sm font-extrabold uppercase tracking-wider text-cyan-400">Simulador Dinámico 1 • Separate Chaining</span>
+            <h2 class="text-3xl sm:text-4xl font-black text-white">Tabla Hash con Listas Enlazadas (Capacidad m = 5)</h2>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="chPreset('B0','Bruno Diaz')" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 font-mono text-xs font-bold text-amber-300">Colisión B0</button>
+            <button onclick="chPreset('E2','Elena Castro')" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 font-mono text-xs font-bold text-rose-300">Colisión E2</button>
+            <button onclick="chReset()" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white">↺ Reiniciar</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-4 glass-card p-5 space-y-3.5">
+            <div>
+              <label class="text-xs font-bold uppercase text-slate-400">Clave</label>
+              <input id="ch-key" type="text" value="B0" class="mt-1 w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono">
+            </div>
+            <div>
+              <label class="text-xs font-bold uppercase text-slate-400">Valor</label>
+              <input id="ch-val" type="text" value="Bruno Diaz" class="mt-1 w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <button onclick="chInsert()" class="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm">Insertar</button>
+              <button onclick="chSearch()" class="py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-sm">Buscar</button>
+              <button onclick="chDelete()" class="py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-sm">Eliminar</button>
+            </div>
+            <div id="ch-log" class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-200 min-h-[100px]"></div>
+          </div>
+
+          <div class="lg:col-span-8 glass-card p-5 flex flex-col justify-between space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold uppercase text-slate-400">Cubetas y Cadenas de NodoHash</span>
+              <span id="ch-lambda" class="px-3.5 py-1 rounded-lg bg-cyan-950 border border-cyan-600 text-cyan-300 font-mono text-sm font-bold">λ = 0.40</span>
+            </div>
+            <div id="ch-buckets" class="space-y-2.5"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: MÉTODO 2 — DIRECCIONAMIENTO ABIERTO (LINEAR PROBING) -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-amber-400">Método 2 (AD) • Open Addressing (Linear Probing)</span>
+          <h2 class="text-4xl font-black text-white mt-1">Direccionamiento Abierto y Sondeo Lineal</h2>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="glass-card p-6 space-y-4">
+            <p class="text-lg text-slate-200 leading-relaxed">
+              No utiliza listas enlazadas externas: <strong>todas las claves viven dentro del mismo arreglo</strong>. Si la cubeta <code>h(k)</code> está ocupada, avanzamos de uno en uno de forma circular:
+            </p>
+            <div class="p-4 rounded-xl bg-slate-950 border border-amber-600/60 text-center font-mono text-xl font-black text-amber-300">
+              posicion = (h(k) + paso) % capacidad
+            </div>
+            <ul class="space-y-2 text-base text-slate-300">
+              <li>• <strong class="text-emerald-300">Ventaja:</strong> No requiere crear nodos con puntero <code>siguiente</code>.</li>
+              <li>• <strong class="text-rose-300">Desventaja 1:</strong> Factor de carga máximo estricto <code>λ ≤ 1.0</code>.</li>
+              <li>• <strong class="text-rose-300">Desventaja 2:</strong> Sufre <strong>agrupamiento primario (<em>clustering</em>)</strong> y borrado complejo (un <code>null</code> rompe la cadena de búsqueda).</li>
+            </ul>
+          </div>
+          <div class="code-box flex flex-col justify-center">
+            <div class="text-xs font-bold uppercase text-amber-400 mb-2">Núcleo de TablaHashLineal.java (Ejemplo de Aula):</div>
+<pre><span class="kw">int</span> indice = calcularIndice(clave);
+<span class="kw">int</span> sondeos = <span class="nu">0</span>;
+<span class="kw">while</span> (claves[indice] != <span class="kw">null</span> &amp;&amp; !claves[indice].equals(clave)) {
+    sondeos++;
+    indice = (indice + <span class="nu">1</span>) % capacidad;
+}
+claves[indice] = clave;
+valores[indice] = valor;</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: SIMULADOR 2 — LINEAR PROBING -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span class="text-sm font-extrabold uppercase tracking-wider text-amber-400">Simulador Dinámico 2 • Linear Probing</span>
+            <h2 class="text-3xl sm:text-4xl font-black text-white">Sondeo Lineal en Vivo y Agrupamiento Primario (m = 7)</h2>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="lpQuick(10)" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 font-mono text-xs font-bold text-cyan-300">+10 (idx 3)</button>
+            <button onclick="lpQuick(17)" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 font-mono text-xs font-bold text-amber-300">+17 (idx 3)</button>
+            <button onclick="lpQuick(24)" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 font-mono text-xs font-bold text-rose-300">+24 (idx 3)</button>
+            <button onclick="lpQuick(31)" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 font-mono text-xs font-bold text-rose-300">+31 (idx 3)</button>
+            <button onclick="lpReset()" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white">↺ Limpiar</button>
+          </div>
+        </div>
+
+        <div class="glass-card p-6 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <input id="lp-input" type="number" value="17" class="w-28 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-lg">
+              <button onclick="lpInsertInput()" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-sm">Insertar Entero (k % 7)</button>
+            </div>
+            <span id="lp-lambda" class="px-4 py-1.5 rounded-xl bg-slate-950 border border-emerald-600 text-emerald-300 font-mono font-bold text-sm">n = 0 / 7 • λ = 0.00</span>
+          </div>
+          <div id="lp-slots" class="grid grid-cols-7 gap-3"></div>
+          <div id="lp-log" class="p-4 rounded-xl bg-slate-950 border border-slate-800 text-base text-slate-200">
+            Pulsa <code>+10</code>, <code>+17</code>, <code>+24</code> y <code>+31</code> para ver cómo todos piden el índice <code>3</code> y forman un bloque contiguo (<em>clustering</em>).
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 11: SIMULADOR 3 — FACTOR DE CARGA Y REHASHING -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-emerald-400">Simulador Dinámico 3 • Rehashing</span>
+          <h2 class="text-3xl sm:text-4xl font-black text-white">Calculadora de Factor de Carga (<code>λ = n / m</code>) y Duplicación</h2>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div class="lg:col-span-5 glass-card p-6 space-y-5">
+            <div>
+              <div class="flex justify-between text-sm font-bold mb-1">
+                <span class="text-slate-300">Elementos guardados (n):</span>
+                <span id="rf-n-val" class="font-mono text-cyan-300 text-lg">6</span>
+              </div>
+              <input id="rf-n" type="range" min="1" max="32" value="6" oninput="updateRehashSim()" class="w-full accent-cyan-400">
+            </div>
+            <div>
+              <div class="flex justify-between text-sm font-bold mb-1">
+                <span class="text-slate-300">Capacidad de cubetas (m):</span>
+                <span id="rf-m-val" class="font-mono text-emerald-300 text-lg">8</span>
+              </div>
+              <input id="rf-m" type="range" min="4" max="32" value="8" oninput="updateRehashSim()" class="w-full accent-emerald-400">
+            </div>
+            <button onclick="triggerRehash()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-base transition">⚡ Ejecutar Rehashing (Duplicar m)</button>
+          </div>
+
+          <div class="lg:col-span-7 glass-card p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold uppercase text-slate-400">Diagnóstico de Saturación</span>
+              <span id="rf-status" class="px-4 py-1.5 rounded-xl font-mono text-sm font-extrabold"></span>
+            </div>
+            <div class="text-center py-4 rounded-2xl bg-slate-950 border border-slate-800">
+              <div class="text-xs font-bold uppercase text-slate-500">Factor de Carga Actual</div>
+              <div id="rf-lambda" class="text-5xl font-black font-mono text-white mt-1">0.75</div>
+            </div>
+            <div id="rf-advice" class="p-4 rounded-xl bg-slate-950 border border-slate-800 text-base text-slate-200"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 12: DEMO EN VIVO LINEAR PROBING -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-amber-400">Ejemplo Magistral • Proyecto en Aula</span>
+          <h2 class="text-4xl font-black text-white mt-1">Ejecución de <code>clase15u2_ejemplo_linear_probing/</code></h2>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center">
+          <div class="code-box">
+            <div class="text-xs font-bold uppercase text-amber-400 mb-2">Salida verificada en consola (m = 7):</div>
+<pre>Insertado A1 en cubeta [2] (sondeos: 0)
+Insertado B0 en cubeta [3] (sondeos: 1)
+Insertado C1 en cubeta [4] (sondeos: 0)
+Insertado D0 en cubeta [5] (sondeos: 1)
+Cubeta [0] -> vacia
+Cubeta [1] -> vacia
+Cubeta [2] -> A1 : Ana Torres
+Cubeta [3] -> B0 : Bruno Diaz
+Cubeta [4] -> C1 : Carla Vera
+Cubeta [5] -> D0 : Diego Paredes
+Cubeta [6] -> vacia
+Factor de carga lambda = 0.57</pre>
+          </div>
+          <div class="glass-card p-6 space-y-4">
+            <h3 class="text-2xl font-extrabold text-cyan-300">Análisis de lo que ocurrió</h3>
+            <p class="text-base text-slate-300 leading-relaxed">
+              <code>"A1"</code> y <code>"B0"</code> generan ambos el índice <code>2</code> (<code>114 % 7 = 2</code>). Al encontrar ocupado <code>[2]</code>, <code>"B0"</code> realiza <strong>1 sondeo</strong> y cae en <code>[3]</code>.
+            </p>
+            <p class="text-base text-slate-300 leading-relaxed">
+              De forma idéntica, <code>"C1"</code> y <code>"D0"</code> piden el índice <code>4</code> (<code>116 % 7 = 4</code>) y <code>"D0"</code> avanza a <code>[5]</code>, formando un bloque contiguo del índice <code>2</code> al <code>5</code>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 13: COMPARATIVA SEPARATE CHAINING VS LINEAR PROBING -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-cyan-400">Análisis Comparativo (AD / Base para TA)</span>
+          <h2 class="text-4xl font-black text-white mt-1">Encadenamiento Separado vs Direccionamiento Abierto</h2>
+        </div>
+        <div class="glass-card overflow-hidden">
+          <table class="w-full text-left border-collapse text-sm sm:text-base">
+            <thead>
+              <tr class="bg-slate-900 border-b border-slate-700">
+                <th class="p-4 text-slate-300">Criterio</th>
+                <th class="p-4 text-cyan-300">Encadenamiento Separado (Chaining)</th>
+                <th class="p-4 text-amber-300">Direccionamiento Abierto (Linear Probing)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800 text-slate-200">
+              <tr>
+                <td class="p-4 font-bold text-white">Almacenamiento de colisiones</td>
+                <td class="p-4">Lista enlazada de <code>NodoHash</code> en cada cubeta</td>
+                <td class="p-4">Dentro del mismo arreglo en la siguiente casilla libre</td>
+              </tr>
+              <tr>
+                <td class="p-4 font-bold text-white">Factor de carga máximo (<code>λ</code>)</td>
+                <td class="p-4">Puede superar <code>1.0</code> (se recomienda <code>≤ 0.75</code>)</td>
+                <td class="p-4">Estricto <code>λ ≤ 1.0</code> (se degrada rápido cerca de <code>0.8+</code>)</td>
+              </tr>
+              <tr>
+                <td class="p-4 font-bold text-white">Agrupamiento (<em>clustering</em>)</td>
+                <td class="p-4">No existe agrupamiento entre cubetas vecinas</td>
+                <td class="p-4">Sufre agrupamiento primario de casillas contiguas</td>
+              </tr>
+              <tr>
+                <td class="p-4 font-bold text-white">Eliminación (<code>eliminar</code>)</td>
+                <td class="p-4">Sencilla: reconectar <code>anterior.siguiente</code></td>
+                <td class="p-4">Compleja: poner <code>null</code> rompe la cadena de búsqueda</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 14: CÓDIGO GUIADO — NODOHASH Y ESTRUCTURA BASE -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-emerald-400">Práctica en IDE (AP 2.0h) • Guía de Código 1/5</span>
+          <h2 class="text-4xl font-black text-white mt-1">Clase <code>NodoHash</code> y Mapa de los 5 <code>TODO</code></h2>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="code-box">
+            <div class="text-xs font-bold uppercase text-cyan-400 mb-2">NodoHash.java (ya lista en el código base):</div>
+<pre><span class="kw">public class</span> <span class="tp">NodoHash</span> {
+    <span class="tp">String</span> clave;
+    <span class="tp">String</span> valor;
+    <span class="tp">NodoHash</span> siguiente;
+
+    <span class="kw">public</span> <span class="tp">NodoHash</span>(<span class="tp">String</span> clave, <span class="tp">String</span> valor) {
+        <span class="kw">this</span>.clave = clave;
+        <span class="kw">this</span>.valor = valor;
+        <span class="kw">this</span>.siguiente = <span class="kw">null</span>;
+    }
+}</pre>
+          </div>
+          <div class="glass-card p-6 space-y-3">
+            <h3 class="text-2xl font-extrabold text-emerald-300">Tus 5 <code>TODO</code> en <code>clase15u2_tabla_hash_encadenada_base/</code></h3>
+            <ul class="space-y-2 text-base text-slate-200">
+              <li><span class="font-mono font-bold text-cyan-300">TODO 1 (Slide 15):</span> <code>insertar(clave, valor)</code> sin perder colisiones.</li>
+              <li><span class="font-mono font-bold text-emerald-300">TODO 2 (Slide 16):</span> <code>buscar(clave)</code> recorriendo la lista de la cubeta.</li>
+              <li><span class="font-mono font-bold text-rose-300">TODO 3 (Slide 17):</span> <code>eliminar(clave)</code> reconectando <code>anterior</code>/<code>actual</code>.</li>
+              <li><span class="font-mono font-bold text-amber-300">TODO 4 (Slide 18):</span> <code>calcularFactorCarga()</code> retornando <code>(double) n / m</code>.</li>
+              <li><span class="font-mono font-bold text-violet-300">TODO 5 (Slide 20):</span> Probar colisiones <code>A1/B0/E2</code> y <code>C1/D0</code> en <code>Main.java</code>.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 15: GUÍA DE CÓDIGO TODO 1 (insertar) -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-cyan-400">Guía de Código 2/5 • Referencia directa para TODO 1</span>
+          <h2 class="text-4xl font-black text-white mt-1">Método <code>insertar(String clave, String valor)</code></h2>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div class="lg:col-span-7 code-box">
+<pre><span class="kw">public void</span> insertar(<span class="tp">String</span> clave, <span class="tp">String</span> valor) {
+    <span class="kw">int</span> indice = calcularIndice(clave);
+    <span class="tp">NodoHash</span> actual = tabla[indice];
+    <span class="kw">while</span> (actual != <span class="kw">null</span>) {
+        <span class="kw">if</span> (actual.clave.equals(clave)) {
+            actual.valor = valor;
+            <span class="kw">return</span>;
+        }
+        actual = actual.siguiente;
+    }
+    <span class="tp">NodoHash</span> nuevo = <span class="kw">new</span> <span class="tp">NodoHash</span>(clave, valor);
+    nuevo.siguiente = tabla[indice];
+    tabla[indice] = nuevo;
+    cantidadElementos++;
+}</pre>
+          </div>
+          <div class="lg:col-span-5 glass-card p-6 space-y-3">
+            <h3 class="text-xl font-extrabold text-cyan-300">2 Reglas Clave</h3>
+            <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-base text-slate-200">
+              <strong>1. Si la clave ya existe:</strong> actualizamos <code>actual.valor = valor</code> y salimos con <code>return</code> (no duplicamos el nodo).
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-base text-slate-200">
+              <strong>2. Si es nueva:</strong> la insertamos al inicio de <code>tabla[indice]</code> en <code>O(1)</code> y sumamos <code>cantidadElementos++</code>.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 16: GUÍA DE CÓDIGO TODO 2 (buscar) -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-emerald-400">Guía de Código 3/5 • Referencia directa para TODO 2</span>
+          <h2 class="text-4xl font-black text-white mt-1">Método <code>buscar(String clave)</code> en la Cadena</h2>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div class="lg:col-span-7 code-box">
+<pre><span class="kw">public</span> <span class="tp">String</span> buscar(<span class="tp">String</span> clave) {
+    <span class="kw">int</span> indice = calcularIndice(clave);
+    <span class="tp">NodoHash</span> actual = tabla[indice];
+    <span class="kw">while</span> (actual != <span class="kw">null</span>) {
+        <span class="kw">if</span> (actual.clave.equals(clave)) {
+            <span class="kw">return</span> actual.valor;
+        }
+        actual = actual.siguiente;
+    }
+    <span class="kw">return null</span>;
+}</pre>
+          </div>
+          <div class="lg:col-span-5 glass-card p-6 space-y-3">
+            <h3 class="text-xl font-extrabold text-emerald-300">¿Por qué sigue siendo rápido?</h3>
+            <p class="text-base text-slate-200 leading-relaxed">
+              No recorre todas las cubetas: salta directamente a <code>tabla[indice]</code> y solo examina los pocos nodos enlazados en esa cubeta específica.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 17: GUÍA DE CÓDIGO TODO 3 (eliminar) -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-rose-400">Guía de Código 4/5 • Referencia directa para TODO 3</span>
+          <h2 class="text-4xl font-black text-white mt-1">Método <code>eliminar(String clave)</code> Reconectando Enlaces</h2>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div class="lg:col-span-7 code-box">
+<pre><span class="kw">public boolean</span> eliminar(<span class="tp">String</span> clave) {
+    <span class="kw">int</span> indice = calcularIndice(clave);
+    <span class="tp">NodoHash</span> actual = tabla[indice];
+    <span class="tp">NodoHash</span> anterior = <span class="kw">null</span>;
+    <span class="kw">while</span> (actual != <span class="kw">null</span>) {
+        <span class="kw">if</span> (actual.clave.equals(clave)) {
+            <span class="kw">if</span> (anterior == <span class="kw">null</span>) tabla[indice] = actual.siguiente;
+            <span class="kw">else</span> anterior.siguiente = actual.siguiente;
+            cantidadElementos--;
+            <span class="kw">return true</span>;
+        }
+        anterior = actual;
+        actual = actual.siguiente;
+    }
+    <span class="kw">return false</span>;
+}</pre>
+          </div>
+          <div class="lg:col-span-5 glass-card p-6 space-y-3">
+            <h3 class="text-xl font-extrabold text-rose-300">Los 2 Casos de Punteros</h3>
+            <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-base text-slate-200">
+              <strong>Caso cabeza (<code>anterior == null</code>):</strong> la cubeta pasa a apuntar directo a <code>actual.siguiente</code>.
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-base text-slate-200">
+              <strong>Caso intermedio o final:</strong> hacemos puente con <code>anterior.siguiente = actual.siguiente</code>.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 18: GUÍA DE CÓDIGO TODO 4 (calcularFactorCarga) -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-amber-400">Guía de Código 5/5 • Referencia directa para TODO 4</span>
+          <h2 class="text-4xl font-black text-white mt-1">Cálculo Exacto de <code>calcularFactorCarga()</code></h2>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center">
+          <div class="code-box">
+<pre><span class="kw">public double</span> calcularFactorCarga() {
+    <span class="kw">return</span> (<span class="kw">double</span>) cantidadElementos / capacidad;
+}</pre>
+          </div>
+          <div class="glass-card p-6 space-y-3">
+            <h3 class="text-xl font-extrabold text-amber-300">¡Cuidado con la división entera!</h3>
+            <p class="text-base text-slate-200 leading-relaxed">
+              Si escribes <code>cantidadElementos / capacidad</code> sin el cast <code>(double)</code>, en Java <code>3 / 5</code> devuelve <code>0</code> en lugar de <code>0.60</code>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 19: ACTIVIDAD TA — COMPARATIVA -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-amber-400">Trabajo Autónomo (TA 1.0h) • Análisis Comparativo</span>
+          <h2 class="text-4xl font-black text-white mt-1">Desarrollar Comparativa: Separate Chaining vs Linear Probing</h2>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="glass-card p-6 space-y-3">
+            <h3 class="text-2xl font-extrabold text-cyan-300">Parte 1 — Matriz de 7 Criterios</h3>
+            <p class="text-base text-slate-300">Documentar con argumentos propios: almacenamiento de colisiones, máximo de <code>λ</code>, agrupamiento (<em>clustering</em>), complejidad de <code>eliminar()</code>, costo de enlaces, comportamiento cerca de <code>λ = 0.90</code> y lenguajes reales.</p>
+          </div>
+          <div class="glass-card p-6 space-y-3">
+            <h3 class="text-2xl font-extrabold text-emerald-300">Parte 2 — Trazado Manual (m = 7)</h3>
+            <p class="text-base text-slate-300">Insertar <code>{10, 17, 24, 3, 31}</code> con <code>h(k) = k % 7</code> en ambos métodos, contar sondeos/comparaciones y evaluar si conviene <em>rehashing</em> al llegar a <code>n = 6</code>.</p>
+          </div>
+        </div>
+        <div class="glass-card p-4 text-base text-slate-200">
+          Plantilla completa en: <code class="text-cyan-300 font-bold">guia_ta_comparativa_chaining_vs_probing_eda_clase15.md</code>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 20: SALIDA ESPERADA EN CONSOLA -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-emerald-400">Verificación en IDE • TODO 5 en Main.java</span>
+          <h2 class="text-4xl font-black text-white mt-1">Salida Esperada de <code>clase15u2_tabla_hash_encadenada_resuelto</code></h2>
+        </div>
+        <div class="code-box">
+<pre>Cubeta [0] -> vacia
+Cubeta [1] -> (D0: Diego Paredes) -> (C1: Carla Vera)
+Cubeta [2] -> vacia
+Cubeta [3] -> vacia
+Cubeta [4] -> (E2: Elena Castro) -> (B0: Bruno Diaz) -> (A1: Ana Torres)
+Elementos: 5 | Factor de carga lambda: 1.00
+Buscar A1: Ana Torres
+Buscar B0: Bruno Diaz
+Eliminar B0: true
+... tras actualizar A1 y eliminar B0:
+Cubeta [4] -> (E2: Elena Castro) -> (A1: Ana Torres (Actualizado))
+Elementos: 4 | Factor de carga lambda: 0.80</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 21: MATRIZ DE CALIFICACIÓN MOODLE -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div>
+          <span class="text-sm font-extrabold uppercase tracking-wider text-cyan-400">Evaluación Moodle • Total 10.00 Puntos</span>
+          <h2 class="text-4xl font-black text-white mt-1">Matriz de Calificación — Sesión 15 (EDA)</h2>
+        </div>
+        <div class="glass-card overflow-hidden">
+          <table class="w-full text-left border-collapse text-sm sm:text-base">
+            <thead>
+              <tr class="bg-slate-900 text-cyan-300 border-b border-slate-700">
+                <th class="p-4">Criterio de Evaluación</th>
+                <th class="p-4 text-center">Peso</th>
+                <th class="p-4">Nivel Excelente (100%)</th>
+                <th class="p-4">Nivel En Desarrollo (50%)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800 text-slate-200">
+              <tr>
+                <td class="p-4 font-bold text-white">1. <code>insertar()</code> y <code>buscar()</code> con Listas Enlazadas</td>
+                <td class="p-4 text-center font-mono font-bold text-emerald-400">3.00</td>
+                <td class="p-4">Encadena colisiones sin perder datos, actualiza clave existente y busca en la cadena exacta.</td>
+                <td class="p-4 text-slate-400">Sobrescribe la cubeta o falla buscando el 2do nodo.</td>
+              </tr>
+              <tr>
+                <td class="p-4 font-bold text-white">2. <code>eliminar()</code> y <code>calcularFactorCarga()</code></td>
+                <td class="p-4 text-center font-mono font-bold text-emerald-400">2.50</td>
+                <td class="p-4">Reconecta cabeza o intermedio/final, actualiza contador y calcula <code>λ = n/m</code> decimal.</td>
+                <td class="p-4 text-slate-400">Solo borra cabeza o usa división entera en <code>λ</code>.</td>
+              </tr>
+              <tr>
+                <td class="p-4 font-bold text-white">3. Comparativa TA (Chaining vs Linear Probing)</td>
+                <td class="p-4 text-center font-mono font-bold text-emerald-400">2.50</td>
+                <td class="p-4">Completa los 7 criterios técnicos y el trazado manual <code>m = 7</code> para ambos métodos.</td>
+                <td class="p-4 text-slate-400">Completa solo la tabla o solo el trazado parcialmente.</td>
+              </tr>
+              <tr>
+                <td class="p-4 font-bold text-white">4. Pruebas <code>Main</code> (TODO 5) e Informe PDF</td>
+                <td class="p-4 text-center font-mono font-bold text-emerald-400">2.00</td>
+                <td class="p-4">Demuestra colisiones reales, actualización y borrado en consola con informe PDF completo.</td>
+                <td class="p-4 text-slate-400">Omite <code>TODO 5</code> o falta captura legible de consola.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 22: ENCUADRE DEL TEST -->
+    <section class="slide">
+      <div class="slide-shell items-center text-center">
+        <span class="px-4 py-1.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-sm font-extrabold uppercase tracking-wider">
+          Evaluación Formativa de Cierre • 15 Preguntas
+        </span>
+        <h2 class="text-5xl font-black text-white">Test Interactivo: Tablas Hash (Parte II)</h2>
+        <p class="text-xl text-slate-300 max-w-3xl">
+          Comprueba tu dominio sobre Factor de Carga (<code>λ</code>), <em>Separate Chaining</em>, <em>Linear Probing</em>, <em>clustering</em> y <em>rehashing</em>.
+        </p>
+        <div class="glass-card p-6 max-w-xl w-full space-y-4">
+          <div class="text-xs font-bold uppercase tracking-wider text-cyan-400">Turno de Participación en Aula</div>
+          <div id="student-picker-display" class="text-3xl font-black text-white py-3 rounded-xl bg-slate-950 border border-slate-800">
+            Estudiante seleccionado: —
+          </div>
+          <div class="flex justify-center gap-3">
+            <button onclick="pickRandomStudent()" class="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-base transition">🎲 Sortear Estudiante (1–10)</button>
+            <button onclick="goToSlide(22)" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-base transition">Iniciar Test →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 23: EVALUADOR DE 15 PREGUNTAS -->
+    <section class="slide">
+      <div class="slide-shell">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <span class="px-3.5 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono font-extrabold text-sm">
+              Pregunta <span id="quiz-question-number">1</span> de 15
+            </span>
+            <span class="px-3.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-mono font-extrabold text-sm">
+              Aciertos: <span id="quiz-score-badge">0</span> / 15
+            </span>
+          </div>
+          <div id="quiz-pills" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div class="glass-card p-6 sm:p-8 space-y-5">
+          <h3 id="quiz-question-text" class="text-2xl sm:text-3xl font-extrabold text-white leading-snug"></h3>
+          <div id="quiz-options-container" class="grid grid-cols-1 gap-3"></div>
+          <div id="quiz-feedback-box" class="hidden"></div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+            <button id="btn-quiz-prev" onclick="navQuizQuestion(-1)" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-bold text-base">← Anterior</button>
+            <button onclick="navQuizQuestion(1)" class="px-6 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-base"><span id="btn-quiz-next-text">Siguiente</span> →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 24: RESULTADOS FINALES -->
+    <section class="slide">
+      <div class="slide-shell items-center text-center">
+        <span class="px-4 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-sm font-extrabold uppercase tracking-wider">
+          Resultados de la Evaluación • Sesión 15
+        </span>
+        <h2 class="text-5xl font-black text-white">Puntaje Final del Aula</h2>
+        <div class="glass-card p-8 max-w-2xl w-full space-y-4">
+          <div id="final-score-display" class="text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">0 / 15</div>
+          <div id="final-percentage-badge" class="inline-block px-4 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-cyan-300 font-mono font-bold text-lg">0% de Efectividad</div>
+          <p id="final-eval-msg" class="text-lg text-slate-300 leading-relaxed"></p>
+          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 text-base text-slate-300">
+            <strong class="text-amber-300">Próxima Sesión 16 (02/12/2026):</strong> Cierre y Evaluación de Resultado de Aprendizaje B (Grafos, BST y Tablas Hash).
+          </div>
+          <div class="flex justify-center gap-3 pt-2">
+            <button onclick="resetFullQuiz()" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold">↺ Reiniciar Test</button>
+            <button onclick="goToSlide(0)" class="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold">Inicio de Presentación</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="h-[58px] bg-slate-950/95 border-t border-slate-800 px-6 flex items-center justify-between shrink-0 z-30">
+    <div class="flex items-center gap-2.5">
+      <button id="btn-prev" onclick="changeSlide(-1)" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold text-sm transition disabled:opacity-40">◀ Anterior</button>
+      <button id="btn-next" onclick="changeSlide(1)" class="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-sm transition disabled:opacity-40">Siguiente ▶</button>
+    </div>
+    <div class="text-xs text-slate-400 hidden sm:block">Atajos: [← / →] • ESPAM MFL • CDS-0202</div>
+    <div class="text-xs font-mono text-slate-400">01/12/2026</div>
+  </footer>
+
+  <script>
+    const slides = document.querySelectorAll('.slide');
+    let currentSlide = 0;
+
+    function showSlide(n) {
+      if (n < 0) n = 0;
+      if (n >= slides.length) n = slides.length - 1;
+      slides[currentSlide].classList.remove('active');
+      currentSlide = n;
+      slides[currentSlide].classList.add('active');
+      document.getElementById('slide-counter').textContent =
+        String(currentSlide + 1).padStart(2, '0') + ' / ' + String(slides.length).padStart(2, '0');
+      document.getElementById('progress-bar').style.width = (((currentSlide + 1) / slides.length) * 100) + '%';
+      document.getElementById('btn-prev').disabled = (currentSlide === 0);
+      document.getElementById('btn-next').disabled = (currentSlide === slides.length - 1);
+      if (currentSlide === slides.length - 1) updateFinalResults();
+    }
+    function changeSlide(dir) { showSlide(currentSlide + dir); }
+    function goToSlide(idx) { showSlide(idx); }
+    function toggleFullScreen() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+      else document.exitFullscreen();
+    }
+    document.addEventListener('keydown', (e) => {
+      if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+      if (e.key === 'ArrowRight') changeSlide(1);
+      if (e.key === 'ArrowLeft') changeSlide(-1);
+    });
+
+    // === SIMULADOR 1: SEPARATE CHAINING ===
+    const CH_CAP = 5;
+    let chTable = [];
+    let chHi = -1;
+
+    function chHash(k) {
+      let s = 0;
+      for (let i = 0; i < k.length; i++) s += k.charCodeAt(i);
+      return Math.abs(s) % CH_CAP;
+    }
+    function chPreset(k, v) {
+      document.getElementById('ch-key').value = k;
+      document.getElementById('ch-val').value = v;
+      chInsert();
+    }
+    function chReset() {
+      chTable = Array.from({ length: CH_CAP }, () => []);
+      chTable[chHash('A1')].unshift({ k: 'A1', v: 'Ana Torres' });
+      chTable[chHash('C1')].unshift({ k: 'C1', v: 'Carla Vera' });
+      chHi = -1;
+      document.getElementById('ch-log').innerHTML = 'Tabla iniciada con <code>A1</code> (cubeta 4) y <code>C1</code> (cubeta 1). Inserta <code>B0</code> o <code>E2</code> para ver crecer la lista enlazada en cubeta [4].';
+      renderCh();
+    }
+    function chInsert() {
+      const k = document.getElementById('ch-key').value.trim();
+      const v = document.getElementById('ch-val').value.trim() || 'Sin valor';
+      if (!k) return;
+      const idx = chHash(k);
+      chHi = idx;
+      const list = chTable[idx];
+      const existing = list.find(item => item.k === k);
+      if (existing) {
+        existing.v = v;
+        document.getElementById('ch-log').innerHTML = `<span class="text-cyan-300 font-bold">↻ Clave actualizada en cubeta [${idx}]:</span> <code>${k}</code> → ${v} (sin duplicar nodo).`;
+      } else {
+        const hadCollision = list.length > 0;
+        list.unshift({ k, v });
+        document.getElementById('ch-log').innerHTML = hadCollision
+          ? `<span class="text-amber-300 font-bold">✓ Colisión resuelta en cubeta [${idx}]:</span> <code>${k}</code> encadenado al inicio de la lista (${list.length} nodos).`
+          : `<span class="text-emerald-400 font-bold">✓ Insertado en cubeta [${idx}]:</span> <code>${k}</code> → ${v}.`;
+      }
+      renderCh();
+    }
+    function chSearch() {
+      const k = document.getElementById('ch-key').value.trim();
+      if (!k) return;
+      const idx = chHash(k);
+      chHi = idx;
+      const list = chTable[idx];
+      let steps = 0;
+      for (const item of list) {
+        steps++;
+        if (item.k === k) {
+          document.getElementById('ch-log').innerHTML = `<span class="text-cyan-300 font-bold">✓ Encontrado en cubeta [${idx}]:</span> <strong>${item.v}</strong> (${steps} comparación(es) en la cadena).`;
+          renderCh();
+          return;
+        }
+      }
+      document.getElementById('ch-log').innerHTML = `<span class="text-rose-300 font-bold">✗ No encontrado:</span> se revisó la cadena de cubeta [${idx}] (${list.length} nodo(s)) → retorna <code>null</code>.`;
+      renderCh();
+    }
+    function chDelete() {
+      const k = document.getElementById('ch-key').value.trim();
+      if (!k) return;
+      const idx = chHash(k);
+      chHi = idx;
+      const list = chTable[idx];
+      const pos = list.findIndex(item => item.k === k);
+      if (pos !== -1) {
+        list.splice(pos, 1);
+        document.getElementById('ch-log').innerHTML = `<span class="text-rose-300 font-bold">✓ Eliminado de cubeta [${idx}]:</span> nodo <code>${k}</code> desconectado manteniendo el resto de la lista.`;
+      } else {
+        document.getElementById('ch-log').innerHTML = `<span class="text-slate-400 font-bold">Sin cambios:</span> <code>${k}</code> no está en cubeta [${idx}].`;
+      }
+      renderCh();
+    }
+    function renderCh() {
+      const total = chTable.reduce((acc, l) => acc + l.length, 0);
+      const lam = (total / CH_CAP).toFixed(2);
+      document.getElementById('ch-lambda').textContent = `n = ${total} / ${CH_CAP} • λ = ${lam}`;
+      const cont = document.getElementById('ch-buckets');
+      cont.innerHTML = chTable.map((list, i) => `
+        <div class="p-3 rounded-xl border flex flex-wrap items-center gap-2 ${i === chHi ? 'bg-cyan-950/50 border-cyan-400' : 'bg-slate-950 border-slate-800'}">
+          <span class="font-mono font-extrabold text-sm px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-cyan-300">[${i}]</span>
+          ${list.length === 0
+            ? '<span class="font-mono text-sm text-slate-600">→ null</span>'
+            : list.map(n => `<span class="px-3 py-1 rounded-lg bg-emerald-950/70 border border-emerald-600/70 font-mono text-xs sm:text-sm text-white"><strong>${n.k}</strong>: ${n.v}</span>`).join('<span class="text-cyan-400 font-bold">→</span>') + '<span class="text-slate-600 font-mono text-xs">→ null</span>'}
+        </div>`).join('');
+    }
+
+    // === SIMULADOR 2: LINEAR PROBING ===
+    const LP_CAP = 7;
+    let lpArr = Array(LP_CAP).fill(null);
+    let lpPath = [];
+
+    function lpQuick(val) {
+      document.getElementById('lp-input').value = val;
+      lpInsertInput();
+    }
+    function lpReset() {
+      lpArr = Array(LP_CAP).fill(null);
+      lpPath = [];
+      document.getElementById('lp-log').innerHTML = 'Tabla limpia. Inserta claves congruentes módulo 7 (ej. 10, 17, 24, 31) para observar el sondeo lineal.';
+      renderLp();
+    }
+    function lpInsertInput() {
+      const val = parseInt(document.getElementById('lp-input').value, 10);
+      if (Number.isNaN(val)) return;
+      const count = lpArr.filter(x => x !== null).length;
+      if (count >= LP_CAP) {
+        document.getElementById('lp-log').innerHTML = '<span class="text-rose-400 font-bold">⚠ Tabla llena (λ = 1.00):</span> en direccionamiento abierto se requiere rehashing.';
+        return;
+      }
+      const start = Math.abs(val) % LP_CAP;
+      lpPath = [];
+      let pos = start;
+      let probes = 0;
+      while (lpArr[pos] !== null) {
+        lpPath.push(pos);
+        probes++;
+        pos = (pos + 1) % LP_CAP;
+      }
+      lpArr[pos] = val;
+      lpPath.push(pos);
+      document.getElementById('lp-log').innerHTML =
+        `Clave <strong>${val}</strong> → <code>${val} % 7 = ${start}</code>. Secuencia de sondeo: <span class="font-mono text-amber-300">${lpPath.map(i => '[' + i + ']').join(' → ')}</span> (<strong>${probes}</strong> colisión(es)).`;
+      renderLp();
+    }
+    function renderLp() {
+      const n = lpArr.filter(x => x !== null).length;
+      const lam = n / LP_CAP;
+      const badge = document.getElementById('lp-lambda');
+      badge.textContent = `n = ${n} / ${LP_CAP} • λ = ${lam.toFixed(2)}`;
+      badge.className = lam >= 0.75
+        ? 'px-4 py-1.5 rounded-xl bg-rose-950 border border-rose-500 text-rose-300 font-mono font-bold text-sm'
+        : 'px-4 py-1.5 rounded-xl bg-slate-950 border border-emerald-600 text-emerald-300 font-mono font-bold text-sm';
+
+      const lastPos = lpPath.length ? lpPath[lpPath.length - 1] : -1;
+      document.getElementById('lp-slots').innerHTML = lpArr.map((v, i) => {
+        const isLast = (i === lastPos);
+        const wasProbed = lpPath.includes(i) && !isLast;
+        let cls = 'bg-slate-950 border-slate-800 text-slate-600';
+        if (isLast) cls = 'bg-emerald-950/80 border-emerald-400 ring-2 ring-emerald-400 text-white';
+        else if (wasProbed) cls = 'bg-amber-950/60 border-amber-500 text-amber-200';
+        else if (v !== null) cls = 'bg-cyan-950/40 border-cyan-700 text-white';
+        return `<div class="p-4 rounded-xl border text-center transition ${cls}">
+          <div class="font-mono text-xs text-slate-400">[${i}]</div>
+          <div class="mt-1 font-mono text-xl font-black">${v !== null ? v : '—'}</div>
+        </div>`;
+      }).join('');
+    }
+
+    // === SIMULADOR 3: FACTOR DE CARGA Y REHASHING ===
+    function updateRehashSim() {
+      const n = parseInt(document.getElementById('rf-n').value, 10);
+      const m = parseInt(document.getElementById('rf-m').value, 10);
+      document.getElementById('rf-n-val').textContent = n;
+      document.getElementById('rf-m-val').textContent = m;
+      const lam = n / m;
+      document.getElementById('rf-lambda').textContent = lam.toFixed(2);
+      const st = document.getElementById('rf-status');
+      const adv = document.getElementById('rf-advice');
+      if (lam < 0.75) {
+        st.textContent = '✓ SALUDABLE (O(1))';
+        st.className = 'px-4 py-1.5 rounded-xl font-mono text-sm font-extrabold bg-emerald-950 border border-emerald-500 text-emerald-300';
+        adv.innerHTML = `Con <strong>λ = ${lam.toFixed(2)}</strong> (&lt; 0.75), la dispersión mantiene cadenas cortas y búsquedas en tiempo constante.`;
+      } else if (lam <= 1.0) {
+        st.textContent = '⚠ ACTIVAR REHASHING';
+        st.className = 'px-4 py-1.5 rounded-xl font-mono text-sm font-extrabold bg-amber-950 border border-amber-500 text-amber-300';
+        adv.innerHTML = `Se alcanzó el umbral <strong>0.75</strong>. Pulsa <strong>Ejecutar Rehashing</strong> para duplicar <code>m</code> y bajar <code>λ</code> a <strong>${(n / Math.min(32, m * 2)).toFixed(2)}</strong>.`;
+      } else {
+        st.textContent = '✖ SATURADA (Solo Chaining)';
+        st.className = 'px-4 py-1.5 rounded-xl font-mono text-sm font-extrabold bg-rose-950 border border-rose-500 text-rose-300';
+        adv.innerHTML = `Con <strong>λ = ${lam.toFixed(2)}</strong> (&gt; 1.00), Linear Probing ya estaría desbordado y en Separate Chaining las listas crecen en promedio a <strong>${lam.toFixed(1)}</strong> nodos por cubeta.`;
+      }
+    }
+    function triggerRehash() {
+      const mEl = document.getElementById('rf-m');
+      mEl.value = Math.min(32, parseInt(mEl.value, 10) * 2);
+      updateRehashSim();
+    }
+
+    // === SORTEO DE PARTICIPACIÓN ===
+    function pickRandomStudent() {
+      const n = Math.floor(Math.random() * 10) + 1;
+      document.getElementById('student-picker-display').textContent = `Estudiante seleccionado: Estudiante ${n}`;
+    }
+
+    // === TEST DE 15 PREGUNTAS (4 A, 4 B, 4 C, 3 D) ===
+    const questions = [
+      { q: "¿Qué expresa el Factor de Carga (λ = n / m) de una Tabla Hash?", options: ["A) La suma de todos los códigos ASCII de las claves.", "B) La altura máxima de un árbol binario.", "C) La proporción entre el número de elementos almacenados (n) y la capacidad total de cubetas (m).", "D) El número de errores de compilación del programa."], correct: 2, exp: "Indica qué tan saturada se encuentra la tabla y permite anticipar el crecimiento de colisiones." },
+      { q: "Si una Tabla Hash tiene capacidad m = 8 y almacena n = 6 elementos, ¿cuál es su Factor de Carga λ?", options: ["A) 0.75", "B) 1.33", "C) 0.25", "D) 2.00"], correct: 0, exp: "Al dividir 6 / 8 obtenemos exactamente 0.75." },
+      { q: "¿Qué umbral práctico de Factor de Carga utiliza por defecto HashMap en Java para activar la redimensión (rehashing)?", options: ["A) 0.10", "B) 2.50", "C) 1.50", "D) 0.75"], correct: 3, exp: "El umbral 0.75 ofrece un equilibrio óptimo entre consumo de espacio y tiempo promedio O(1)." },
+      { q: "¿Cómo resuelve las colisiones el método de Encadenamiento Separado (Separate Chaining)?", options: ["A) Borrando el elemento anterior sin avisar.", "B) Cada cubeta guarda la cabeza de una Lista Enlazada donde conviven todos los pares que cayeron en ese mismo índice.", "C) Ordenando todo el arreglo con Bubble Sort.", "D) Rechazando cualquier clave repetida en módulo."], correct: 1, exp: "En lugar de sobrescribir la cubeta, cada nuevo par colisionado se enlaza como un NodoHash adicional." },
+      { q: "En Encadenamiento Separado, ¿qué debe suceder si insertamos una clave que YA existía dentro de la lista de esa cubeta?", options: ["A) Se actualiza su valor en el nodo existente sin duplicar el nodo ni incrementar cantidadElementos.", "B) Se crea un nodo duplicado para tener dos valores distintos.", "C) Se vacía toda la tabla hash.", "D) Se arroja un error de índice."], correct: 0, exp: "En toda tabla hash las claves son únicas; reinsertar la misma clave significa actualizar el valor asociado." },
+      { q: "¿Cómo busca una casilla libre el Direccionamiento Abierto con Sondeo Lineal (Linear Probing) cuando ocurre una colisión?", options: ["A) Crea una lista enlazada externa en cada cubeta.", "B) Construye un árbol BST dentro de la cubeta.", "C) Explora secuencialmente (indice + 1) % capacidad, (indice + 2) % capacidad, etc. dentro del mismo arreglo hasta hallar una posición libre.", "D) Siempre inserta en el índice 0."], correct: 2, exp: "Todos los elementos residen dentro del mismo arreglo principal avanzando de forma circular." },
+      { q: "¿Cuál es el principal problema de rendimiento del Sondeo Lineal (Linear Probing) al aumentar el factor de carga?", options: ["A) No puede almacenar números enteros.", "B) El agrupamiento primario (clustering): se forman bloques largos de casillas ocupadas que alargan las búsquedas e inserciones.", "C) Consume demasiados punteros siguiente.", "D) Ordena las claves alfabéticamente."], correct: 1, exp: "Cuanto mayor es un bloque contiguo, más probable es que nuevas claves caigan en él y lo hagan crecer aún más." },
+      { q: "¿Puede el Factor de Carga λ superar 1.0 en una tabla con Encadenamiento Separado?", options: ["A) Nunca, porque Java bloquea listas con más de un nodo.", "B) Solo si la capacidad es un número par.", "C) No, su máximo estricto es 0.50.", "D) Sí, porque las listas enlazadas de cada cubeta pueden almacenar múltiples nodos en un mismo índice."], correct: 3, exp: "Aunque λ > 1.0 es posible sin quedarse sin espacio, conviene redimensionar antes para no alargar las listas." },
+      { q: "En Direccionamiento Abierto (Linear Probing), ¿cuál es el valor máximo teórico del Factor de Carga λ antes de llenarse por completo?", options: ["A) 1.0, ya que cada clave ocupa una casilla física dentro del arreglo de tamaño m.", "B) 5.0.", "C) Infinito.", "D) 0.25."], correct: 0, exp: "En un arreglo de m posiciones sin listas externas no caben más de m elementos (m / m = 1.0)." },
+      { q: "En TablaHashEncadenada.buscar(String clave), si en la cubeta [4] están enlazados ('B0') -> ('A1'), ¿qué hace el algoritmo al buscar 'A1'?", options: ["A) Recorre todas las cubetas desde [0] hasta [4].", "B) Elimina primero a 'B0' para poder leer 'A1'.", "C) Calcula el índice 4 y recorre únicamente los nodos enlazados de la cubeta [4] hasta que actual.clave.equals('A1').", "D) Retorna null porque solo revisa el primer nodo."], correct: 2, exp: "No recorre las demás cubetas del arreglo, solo la cadena puntual del índice calculado." },
+      { q: "¿Qué operación describe el término rehashing en una Tabla Hash?", options: ["A) Borrar todas las claves colisionadas.", "B) Crear un nuevo arreglo más grande (generalmente el doble) y recalcular el índice de todas las claves existentes para reubicarlas.", "C) Convertir la tabla hash en una pila LIFO.", "D) Cambiar los valores a mayúsculas."], correct: 1, exp: "Como el módulo % capacidad cambia al crecer m, todos los pares deben reinsertarse con la nueva capacidad." },
+      { q: "Al eliminar un nodo en TablaHashEncadenada, ¿qué dos casos de reconexión deben contemplarse?", options: ["A) Solo si la tabla está vacía o llena.", "B) Si el valor es número o texto.", "C) Si el índice es par o impar.", "D) Si el nodo a eliminar es la cabeza de la cubeta (tabla[indice] = actual.siguiente) o si tiene un nodo anterior (anterior.siguiente = actual.siguiente)."], correct: 3, exp: "Manejar ambos casos evita perder los demás nodos encadenados detrás del nodo eliminado." },
+      { q: "Si todas las n claves cayeran por una mala función hash en una única cubeta con Encadenamiento Separado, ¿a qué complejidad se degrada la búsqueda?", options: ["A) O(n) (búsqueda lineal en una sola lista enlazada).", "B) O(1) constante garantizado.", "C) O(log n).", "D) O(0)."], correct: 0, exp: "Sin distribución uniforme, la tabla hash se comporta como una única lista enlazada de longitud n." },
+      { q: "¿Por qué en Direccionamiento Abierto no basta con poner null directamente al eliminar una clave en medio de un bloque de sondeo?", options: ["A) Porque Java prohíbe asignar null a un String.", "B) Porque duplicaría automáticamente el tamaño del arreglo.", "C) Porque un null interrumpiría la búsqueda prematuramente impidiendo encontrar claves desplazadas después de esa casilla.", "D) Porque borraría toda la tabla."], correct: 2, exp: "Por eso el borrado en direccionamiento abierto requiere marcadores de eliminado o reubicación de vecinos." },
+      { q: "En TablaHashEncadenada con capacidad = 5, al insertar 'A1' y 'B0' (ambas producen índice 4), ¿cuál es el resultado?", options: ["A) 'B0' sobrescribe y borra permanentemente a 'A1'.", "B) Ningún dato se pierde: ambos pares quedan almacenados y accesibles en la lista enlazada de la cubeta [4].", "C) 'B0' se descarta sin guardarse.", "D) El programa falla al compilar."], correct: 1, exp: "El encadenamiento separado preserva todas las claves colisionadas dentro de la lista correspondiente a su cubeta." }
+    ];
+
+    let currentQuizIndex = 0;
+    const userQuizAnswers = {};
+    let score = 0;
+
+    function renderQuizPills() {
+      const container = document.getElementById('quiz-pills');
+      container.innerHTML = '';
+      questions.forEach((q, idx) => {
+        const btn = document.createElement('button');
+        const isCurrent = (idx === currentQuizIndex);
+        const ans = userQuizAnswers[idx];
+        let bgClass = 'bg-slate-900 text-slate-400 border-slate-800';
+        if (ans !== undefined) bgClass = (ans === q.correct) ? 'bg-emerald-950 border-emerald-600 text-emerald-300 font-bold' : 'bg-rose-950 border-rose-600 text-rose-300 font-bold';
+        const ringClass = isCurrent ? 'ring-2 ring-cyan-400 scale-105 font-black text-white' : 'hover:border-slate-600';
+        btn.className = `w-9 h-9 rounded-lg border text-sm font-mono transition flex items-center justify-center shrink-0 ${bgClass} ${ringClass}`;
+        btn.textContent = idx + 1;
+        btn.onclick = () => loadQuizQuestion(idx);
+        container.appendChild(btn);
+      });
+    }
+
+    function loadQuizQuestion(idx) {
+      if (idx < 0) idx = 0;
+      if (idx >= questions.length) idx = questions.length - 1;
+      currentQuizIndex = idx;
+      renderQuizPills();
+      const q = questions[idx];
+      document.getElementById('quiz-question-number').textContent = idx + 1;
+      document.getElementById('quiz-question-text').textContent = q.q;
+      document.getElementById('btn-quiz-next-text').textContent = (idx === questions.length - 1) ? 'Ver Resultados' : 'Siguiente';
+      document.getElementById('btn-quiz-prev').disabled = (idx === 0);
+
+      const optContainer = document.getElementById('quiz-options-container');
+      optContainer.innerHTML = '';
+      const feedbackBox = document.getElementById('quiz-feedback-box');
+      feedbackBox.classList.add('hidden');
+      const existingAns = userQuizAnswers[idx];
+
+      q.options.forEach((optText, optIdx) => {
+        const btn = document.createElement('button');
+        const letter = ['A', 'B', 'C', 'D'][optIdx];
+        const isSelected = (existingAns === optIdx);
+        const isCorrect = (optIdx === q.correct);
+        let optClass = 'bg-slate-950 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white';
+        if (existingAns !== undefined) {
+          if (isSelected) optClass = isCorrect ? 'bg-emerald-950/80 border-emerald-500 text-emerald-200 ring-1 ring-emerald-400' : 'bg-rose-950/80 border-rose-500 text-rose-200 ring-1 ring-rose-400';
+          else if (isCorrect) optClass = 'bg-emerald-950/40 border-emerald-600 text-emerald-300';
+          else optClass = 'bg-slate-950 border-slate-900 text-slate-600 opacity-60';
+        }
+        btn.className = `w-full text-left p-4 rounded-xl border transition text-base sm:text-lg flex items-center justify-between shadow-sm cursor-pointer ${optClass}`;
+        btn.innerHTML = `<div class="flex items-center gap-3"><span class="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 text-cyan-400 font-bold text-sm flex items-center justify-center shrink-0">${letter}</span><span>${optText.replace(/^[A-D]\)\s*/, '')}</span></div><span class="text-base font-bold ml-2">${existingAns !== undefined ? (isCorrect ? '✓' : (isSelected ? '✗' : '')) : ''}</span>`;
+        if (existingAns === undefined) btn.onclick = () => selectSingleQuizOption(optIdx);
+        optContainer.appendChild(btn);
+      });
+
+      if (existingAns !== undefined) {
+        feedbackBox.classList.remove('hidden');
+        const isCorrect = (existingAns === q.correct);
+        feedbackBox.className = isCorrect ? 'p-4 rounded-xl text-sm sm:text-base leading-relaxed bg-emerald-950/40 border border-emerald-700/80 text-emerald-200' : 'p-4 rounded-xl text-sm sm:text-base leading-relaxed bg-rose-950/40 border border-rose-700/80 text-rose-200';
+        feedbackBox.innerHTML = `<div class="font-bold mb-1 ${isCorrect ? 'text-emerald-400' : 'text-rose-400'}">${isCorrect ? '✓ ¡Respuesta Correcta!' : '✗ Respuesta Incorrecta'}</div><div><strong>Justificación Técnica:</strong> ${q.exp}</div>`;
+      }
+      updateQuizScoreDisplay();
+    }
+
+    function selectSingleQuizOption(optIdx) {
+      if (userQuizAnswers[currentQuizIndex] !== undefined) return;
+      userQuizAnswers[currentQuizIndex] = optIdx;
+      if (optIdx === questions[currentQuizIndex].correct) confetti({ particleCount: 25, spread: 50, origin: { y: 0.7 } });
+      loadQuizQuestion(currentQuizIndex);
+    }
+
+    function navQuizQuestion(dir) {
+      const nextIdx = currentQuizIndex + dir;
+      if (nextIdx >= questions.length) { updateFinalResults(); showSlide(23); }
+      else if (nextIdx >= 0) loadQuizQuestion(nextIdx);
+    }
+
+    function updateQuizScoreDisplay() {
+      let currentScore = 0;
+      Object.keys(userQuizAnswers).forEach(idx => { if (userQuizAnswers[idx] === questions[idx].correct) currentScore++; });
+      score = currentScore;
+      document.getElementById('quiz-score-badge').textContent = score;
+    }
+
+    function updateFinalResults() {
+      updateQuizScoreDisplay();
+      const pct = Math.round((score / questions.length) * 100);
+      document.getElementById('final-score-display').textContent = `${score} / ${questions.length}`;
+      document.getElementById('final-percentage-badge').textContent = `${pct}% de Efectividad`;
+      const msg = document.getElementById('final-eval-msg');
+      if (score === 15) { msg.innerHTML = '<strong class="text-emerald-400">¡Excelente!</strong> Dominas factor de carga, Separate Chaining, Linear Probing y rehashing.'; confetti({ particleCount: 110, spread: 75, origin: { y: 0.6 } }); }
+      else if (score >= 11) { msg.innerHTML = '<strong class="text-cyan-400">¡Muy Buen Desempeño!</strong> Comprendes cómo resolver colisiones y mantener acceso O(1).'; confetti({ particleCount: 55, spread: 60, origin: { y: 0.6 } }); }
+      else { msg.innerHTML = '<strong class="text-amber-400">Evaluación Concluida.</strong> Repasa los 3 simuladores y completa los 5 TODO de TablaHashEncadenada.'; }
+    }
+
+    function resetFullQuiz() {
+      Object.keys(userQuizAnswers).forEach(k => delete userQuizAnswers[k]);
+      score = 0;
+      currentQuizIndex = 0;
+      loadQuizQuestion(0);
+      showSlide(22);
+    }
+
+    chReset();
+    lpReset();
+    updateRehashSim();
+    loadQuizQuestion(0);
+    showSlide(0);
+  </script>
+</body>
+</html>
