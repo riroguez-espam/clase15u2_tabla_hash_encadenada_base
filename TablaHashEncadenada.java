@@ -56,11 +56,27 @@ public class TablaHashEncadenada {
     }
 
     public boolean eliminar(String clave) {
-        // TODO 3: Calcular indice = calcularIndice(clave).
-        // Recorrer con actual = tabla[indice] y anterior = null.
-        // Al hallar actual.clave.equals(clave): si anterior == null -> tabla[indice] = actual.siguiente,
-        // si no -> anterior.siguiente = actual.siguiente. Decrementar cantidadElementos y retornar true.
-        // Referencia: Diapositiva 17 (Metodo eliminar reconectando nodos).
+        int indice = calcularIndice(clave);
+
+        NodoHash actual = tabla[indice];
+        NodoHash anterior = null;
+        while (actual != null) {
+            if (actual.clave.equals(clave)) {
+                if (anterior == null) {
+                    // El nodo es la cabeza de la cadena
+                    tabla[indice] = actual.siguiente;
+                } else {
+                    // El nodo está en medio o al final: se salta reconectando
+                    anterior.siguiente = actual.siguiente;
+                }
+                cantidadElementos--;
+                return true;
+            }
+            anterior = actual;
+            actual = actual.siguiente;
+        }
+
+        // La clave no existe en la tabla
         return false;
     }
 
